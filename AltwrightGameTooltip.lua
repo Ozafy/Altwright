@@ -56,10 +56,12 @@ local function CreateCharacterLearnTooltipLines(charsCouldLearn, profId, require
          local cr, cg, cb, web = GetClassColor(char.Class.File)
          local prof = AltwrightNS.AltwrightData:GetCharacterProfession(char, profId)
          --print("prof for " .. char.Name .. ": " .. (prof and prof.Name or "nil") .. ", skill: " .. (prof and prof.Skill or "nil") .. ", requiredSkill: " .. (requiredSkill or "nil"))
-         if prof and prof.Skill >= requiredSkill then
-            table.insert(learnedBy, "\124c" .. web .. char.Name .. "\124r (" .. prof.Skill .. ")")
+         local skill = prof and prof.Skill or 0
+         -- an unknown required skill (item not loaded yet) doesn't mark anyone as too low
+         if not requiredSkill or skill >= requiredSkill then
+            table.insert(learnedBy, "\124c" .. web .. char.Name .. "\124r (" .. skill .. ")")
          else
-            table.insert(learnedBy, "\124c" .. web .. char.Name .. "\124r (\124cnIMPOSSIBLE_DIFFICULTY_COLOR:" .. prof.Skill .. "\124r)")
+            table.insert(learnedBy, "\124c" .. web .. char.Name .. "\124r (\124cnIMPOSSIBLE_DIFFICULTY_COLOR:" .. skill .. "\124r)")
          end
          
       end
@@ -190,30 +192,22 @@ local function GameTooltip_Add(tooltip, itemLink)
    local requiredSkill = GetRecipeLevel(itemLink)
    if success then
       if spellId or itemId then
-         local knownChars, couldLearnChars, knownText, learnText
+         -- one cache entry per recipe item, cleared whenever a scan may have changed what's known
          AltwrightNS.AltwrightCache.Recipes = AltwrightNS.AltwrightCache.Recipes or {}
-         if spellId then
-            AltwrightNS.AltwrightCache.Recipes.Spells = AltwrightNS.AltwrightCache.Recipes.Spells or {}
-            AltwrightNS.AltwrightCache.Recipes.Spells[spellId] = AltwrightNS.AltwrightCache.Recipes.Spells[spellId] or {}
-            if not AltwrightNS.AltwrightCache.Recipes.Spells[spellId].knownText and not AltwrightNS.AltwrightCache.Recipes.Spells[spellId].learnText then
-               knownChars, couldLearnChars = AltwrightNS.AltwrightData:CharacterProfessionRecipeKnownOrLearnable(profId, spellId, createdItemId)
-               AltwrightNS.AltwrightCache.Recipes.Spells[spellId].knownText = CreateCharacterKnownByTooltipLines(knownChars)
-               AltwrightNS.AltwrightCache.Recipes.Spells[spellId].learnText = CreateCharacterLearnTooltipLines(couldLearnChars, profId, requiredSkill)
+         local cache = AltwrightNS.AltwrightCache.Recipes
+         local entry = cache[itemId]
+         if not entry then
+            local knownChars, couldLearnChars = AltwrightNS.AltwrightData:CharacterProfessionRecipeKnownOrLearnable(profId, spellId, createdItemId)
+            entry = {
+               knownText = CreateCharacterKnownByTooltipLines(knownChars),
+               learnText = CreateCharacterLearnTooltipLines(couldLearnChars, profId, requiredSkill),
+            }
+            -- the required skill colours the learn lines, it can't be read until the item is loaded, so try again next time
+            if requiredSkill then
+               cache[itemId] = entry
             end
-            knownText = AltwrightNS.AltwrightCache.Recipes.Spells[spellId].knownText or nil
-            learnText = AltwrightNS.AltwrightCache.Recipes.Spells[spellId].learnText or nil
          end
-         if itemId then
-            AltwrightNS.AltwrightCache.Recipes.Items = AltwrightNS.AltwrightCache.Recipes.Items or {}
-            AltwrightNS.AltwrightCache.Recipes.Items[itemId] = AltwrightNS.AltwrightCache.Recipes.Items[itemId] or {}
-            if not AltwrightNS.AltwrightCache.Recipes.Items[itemId].knownText and not AltwrightNS.AltwrightCache.Recipes.Items[itemId].learnText then
-               knownChars, couldLearnChars = knownChars, couldLearnChars or AltwrightNS.AltwrightData:CharacterProfessionRecipeKnownOrLearnable(profId, spellId, createdItemId)
-               AltwrightNS.AltwrightCache.Recipes.Items[itemId].knownText = CreateCharacterKnownByTooltipLines(knownChars)
-               AltwrightNS.AltwrightCache.Recipes.Items[itemId].learnText = CreateCharacterLearnTooltipLines(couldLearnChars, profId, requiredSkill)
-            end
-            knownText = AltwrightNS.AltwrightCache.Recipes.Items[itemId].knownText or nil
-            learnText = AltwrightNS.AltwrightCache.Recipes.Items[itemId].learnText or nil
-         end
+         local knownText, learnText = entry.knownText, entry.learnText
 
          if not knownText and not learnText then
             return

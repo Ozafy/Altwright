@@ -176,6 +176,8 @@ function AltwrightData:SavePlayerProfessions(allowPrune)
    end
    data.Professions = data.Professions or {}
    data.ProfessionsSecondairy = data.ProfessionsSecondairy or {}
+   -- pruned professions with their recipes, a profession that comes back gets them back
+   data.RemovedProfessions = data.RemovedProfessions or {}
    local profNames_rev = tInvert(L["ProfessionIDs"])
    local skillsFound = 0
    local knownProfs = {}
@@ -202,7 +204,17 @@ function AltwrightData:SavePlayerProfessions(allowPrune)
          data.ProfessionsSecondairy[profId].Items= data.ProfessionsSecondairy[profId].Items or {}
       else
          table.insert(knownProfs, profId)
-         data.Professions[profId] = data.Professions[profId] or {}
+         if not data.Professions[profId] then
+            -- a profession pruned by a skill list that wasn't fully loaded keeps its recipes
+            -- one that was really unlearned and learned again starts over at a lower skill, its old recipes are gone
+            local removed = data.RemovedProfessions[profId]
+            if removed and (removed.Skill or 0) <= skillRank then
+               data.Professions[profId] = removed
+            else
+               data.Professions[profId] = {}
+            end
+            data.RemovedProfessions[profId] = nil
+         end
          data.Professions[profId].Name=name
          data.Professions[profId].File=C["ProfessionIcons"][profNames_rev[name]]
          data.Professions[profId].Skill=skillRank
@@ -220,6 +232,7 @@ function AltwrightData:SavePlayerProfessions(allowPrune)
    if allowPrune == true and allExpanded and skillLines > 0 and skillsFound > 0 then
       for profId, _ in pairs(data.Professions) do
          if not tContains(knownProfs, profId) then
+            data.RemovedProfessions[profId] = data.Professions[profId]
             data.Professions[profId] = nil
          end
       end
